@@ -358,6 +358,18 @@ body.theme-ambient .md-vinyl-stage {
 .album-art {
   width: 100%;
   height: 100%;
+  transition: opacity 0.38s ease, transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.album-sleeve-wrap.changing .album-art,
+.vinyl-label.changing .label-art-bg,
+.vinyl-label.changing .label-text-top,
+.vinyl-label.changing .label-text-bottom {
+  opacity: 0;
+}
+
+.album-sleeve-wrap.changing .album-art {
+  transform: scale(1.04);
 }
 
 .album-art svg,
@@ -575,6 +587,7 @@ body.theme-ambient .md-vinyl-stage {
   z-index: 2;
   text-align: center;
   text-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
+  transition: opacity 0.35s ease;
 }
 
 .label-text-top {

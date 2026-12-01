@@ -1164,6 +1164,71 @@ function extractPaletteAndApply(imgUrl, meta) {
   img.src = imgUrl;
 }
 
+function preloadImage(url) {
+  return new Promise((resolve) => {
+    if (!url) return resolve(false);
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => resolve(true);
+    img.onerror = () => resolve(false);
+    img.src = url;
+  });
+}
+
+async function applySpotifyTrackSmoothly(item) {
+  const imgUrl = item.album?.images?.[0]?.url || "";
+  const artistStr = item.artists.map((a) => a.name).join(", ");
+  const albumName = item.album?.name || "";
+  const newAlbumId = item.album?.id || null;
+  const isNewAlbum = newAlbumId !== currentAlbumId;
+
+  // 1. Preload cover art in memory BEFORE touching the DOM (zero flash / partial load)
+  if (imgUrl && isNewAlbum) {
+    await preloadImage(imgUrl);
+  }
+
+  // 2. Smoothly fade out sleeve & label together
+  if (isNewAlbum) albumSleeveEl.classList.add("changing");
+  vinylLabel.classList.add("changing");
+
+  await new Promise((r) => setTimeout(r, isNewAlbum ? 220 : 140));
+
+  // 3. Swap cover, label, ambient background, palette & metadata in ONE synchronized frame
+  if (imgUrl && isNewAlbum) {
+    albumArt.innerHTML = `<img src="${imgUrl}" alt="${albumName}">`;
+    labelArtBg.style.backgroundImage = `url("${imgUrl}")`;
+    if (ambientAlbumBg) ambientAlbumBg.style.backgroundImage = `url("${imgUrl}")`;
+    extractPaletteAndApply(imgUrl, { id: newAlbumId || item.id, album: albumName, artist: artistStr });
+  } else if (!imgUrl && isNewAlbum) {
+    applyVinylPressing({ id: newAlbumId || item.id, album: albumName, artist: artistStr });
+  }
+
+  trackTitle.textContent = item.name;
+  trackArtist.textContent = artistStr;
+  currentTrackName = item.name;
+  currentTrackUrl = item.external_urls?.spotify || "https://open.spotify.com/";
+  currentAlbumName = albumName;
+  currentAlbumId = newAlbumId;
+  currentArtistName = item.artists?.[0]?.name || artistStr;
+  currentArtistId = item.artists?.[0]?.id || null;
+  albumSleeveEl.classList.remove("flipped");
+  scheduleAutoFlip(item.id);
+  labelAlbum.textContent = albumName;
+  const year = item.album?.release_date ? item.album.release_date.slice(0, 4) : "";
+  if (labelYear) labelYear.textContent = year ? `℗ ${year}` : "SIDE A";
+  if (labelTrackNum) {
+    const num = item.track_number ? `#${String(item.track_number).padStart(2, "0")}` : "";
+    labelTrackNum.textContent = num ? `33⅓ · ${num}` : "33⅓ RPM";
+  }
+  timeTotal.textContent = formatTime(spotifyDuration);
+
+  // 4. Fade everything back in smoothly on the next animation frame
+  requestAnimationFrame(() => {
+    albumSleeveEl.classList.remove("changing");
+    vinylLabel.classList.remove("changing");
+  });
+}
+
 async function pollSpotify() {
   if (!spotifyMode) return;
   const token = await getValidSpotifyToken();
@@ -1187,35 +1252,7 @@ async function pollSpotify() {
 
     if (item.id !== lastTrackId) {
       lastTrackId = item.id;
-      const imgUrl = item.album?.images?.[0]?.url || "";
-      const artistStr = item.artists.map((a) => a.name).join(", ");
-      const albumName = item.album?.name || "";
-      if (imgUrl) {
-        albumArt.innerHTML = `<img src="${imgUrl}" alt="${albumName}">`;
-        labelArtBg.style.backgroundImage = `url("${imgUrl}")`;
-        if (ambientAlbumBg) ambientAlbumBg.style.backgroundImage = `url("${imgUrl}")`;
-        extractPaletteAndApply(imgUrl, { id: item.album?.id || item.id, album: albumName, artist: artistStr });
-      } else {
-        applyVinylPressing({ id: item.album?.id || item.id, album: albumName, artist: artistStr });
-      }
-      trackTitle.textContent = item.name;
-      trackArtist.textContent = artistStr;
-      currentTrackName = item.name;
-      currentTrackUrl = item.external_urls?.spotify || "https://open.spotify.com/";
-      currentAlbumName = albumName;
-      currentAlbumId = item.album?.id || null;
-      currentArtistName = item.artists?.[0]?.name || artistStr;
-      currentArtistId = item.artists?.[0]?.id || null;
-      albumSleeveEl.classList.remove("flipped");
-      scheduleAutoFlip(item.id);
-      labelAlbum.textContent = albumName;
-      const year = item.album?.release_date ? item.album.release_date.slice(0, 4) : "";
-      if (labelYear) labelYear.textContent = year ? `℗ ${year}` : "SIDE A";
-      if (labelTrackNum) {
-        const num = item.track_number ? `#${String(item.track_number).padStart(2, "0")}` : "";
-        labelTrackNum.textContent = num ? `33⅓ · ${num}` : "33⅓ RPM";
-      }
-      timeTotal.textContent = formatTime(spotifyDuration);
+      applySpotifyTrackSmoothly(item);
     }
 
     if (data.is_playing && stage.dataset.mode === "eink") {
