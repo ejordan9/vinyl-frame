@@ -190,6 +190,7 @@ function updateProgressUI() {
 
 function setPlaying(next) {
   isPlaying = next;
+  document.body.classList.toggle("is-paused", !isPlaying);
   vinylDisc.classList.toggle("paused", !isPlaying);
   if (vinylZone) vinylZone.classList.toggle("stowed", !isPlaying);
   statusDot.classList.toggle("paused", !isPlaying);
